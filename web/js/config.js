@@ -12,6 +12,7 @@ RSIS.CONFIG = {
   mediaRoot: '/data/rsis',              // robot folder that web_server exposes read-only (images only)
   reconnectMinMs: 500,
   reconnectMaxMs: 5000,
+  connectTimeoutMs: 6000,              // give up a connect attempt that hangs (wrong IP, mDNS not resolving)
   pingPeriodMs: 2000,                   // RTT probe via /rosapi/get_time
   sendBufferLimit: 64 * 1024,           // bytes queued in the socket: above this, drive commands are dropped, not queued
 

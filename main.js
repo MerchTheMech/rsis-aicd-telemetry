@@ -17,7 +17,8 @@
  * the bundled app, and only http(s) links can open windows.
  */
 'use strict';
-const { app, BrowserWindow, Menu, shell, dialog, session } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, session, screen } = require('electron');
+const { pathToFileURL } = require('url');
 const path = require('path');
 const fs = require('fs');
 
@@ -45,7 +46,10 @@ const INDEX = path.join(__dirname, 'web', 'index.html');
 function load(query) { return win.loadFile(INDEX, query ? { query } : undefined); }
 
 function createWindow() {
-  const b = settings.bounds || {};
+  let b = settings.bounds || {};
+  const onScreen = (r) => r && Number.isFinite(r.x) && screen.getAllDisplays().some((d) => {
+    const a = d.workArea; return r.x + 100 > a.x && r.y + 50 > a.y && r.x + 100 < a.x + a.width && r.y + 50 < a.y + a.height; });
+  if (b.x !== undefined && !onScreen(b)) b = { width: b.width, height: b.height };
   win = new BrowserWindow({
     width: b.width || 1440, height: b.height || 900, x: b.x, y: b.y,
     minWidth: 1024, minHeight: 640, show: false, backgroundColor: '#0B0B0C', title: APP_NAME,
@@ -54,6 +58,7 @@ function createWindow() {
   });
   if (settings.maximized) win.maximize();
   win.once('ready-to-show', () => win.show());
+  setTimeout(() => { if (win && !win.isDestroyed() && !win.isVisible()) win.show(); }, 8000);   // never stay invisible
   const remember = () => { if (!win.isMaximized() && !win.isFullScreen()) settings.bounds = win.getBounds(); settings.maximized = win.isMaximized(); };
   win.on('resize', remember); win.on('move', remember);
   win.on('close', () => { remember(); saveSettings(); });
@@ -61,18 +66,27 @@ function createWindow() {
 
   const wc = win.webContents;
   // the operator app keeps a live link: keep timers running when the window is in the background
-  wc.on('will-navigate', (e, url) => { if (!url.startsWith('file://')) { e.preventDefault(); openExternalSafe(url); } });
+  const indexUrl = pathToFileURL(INDEX).href;
+  wc.on('will-navigate', (e, url) => { if (url.split(/[?#]/)[0] !== indexUrl) { e.preventDefault(); openExternalSafe(url); } });
   wc.setWindowOpenHandler(({ url }) => {
     if (!/^https?:\/\//i.test(url)) return { action: 'deny' };
     return { action: 'allow', overrideBrowserWindowOptions: {
       width: 1100, height: 800, autoHideMenuBar: true, backgroundColor: '#0B0B0C', title: APP_NAME,
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } } };
   });
-  wc.on('render-process-gone', (_e, d) => {
-    if (d.reason === 'clean-exit') return;
-    dialog.showMessageBox(win, { type: 'error', title: APP_NAME, message: 'The app view stopped (' + d.reason + ').', detail: 'It will reload now. The robot keeps running; its own watchdog stops the motors if commands stop.', buttons: ['Reload'] })
-      .then(() => win && load());
+  win.on('unresponsive', () => {
+    dialog.showMessageBox(win, { type: 'warning', title: APP_NAME, message: 'The app is not responding.', detail: 'Wait, or reload the view. The robot keeps running; its own watchdog stops the motors if commands stop.', buttons: ['Wait', 'Reload'], defaultId: 0, cancelId: 0 })
+      .then((r) => { if (r.response === 1 && win) wc.forcefullyCrashRenderer(); });
   });
+  let crashes = [];
+  wc.on('render-process-gone', (_e, d) => {
+    if (d.reason === 'clean-exit' || !win) return;
+    crashes = crashes.filter((t) => Date.now() - t < 60000).concat(Date.now());
+    if (crashes.length > 3) { dialog.showErrorBox(APP_NAME, 'The app view crashed ' + crashes.length + ' times in a minute (' + d.reason + '). Please restart the app.'); return; }
+    dialog.showMessageBox(win, { type: 'error', title: APP_NAME, message: 'The app view stopped (' + d.reason + ').', detail: 'It will reload now. The robot keeps running; its own watchdog stops the motors if commands stop.', buttons: ['Reload'] })
+      .then(() => { if (win && !win.isDestroyed()) load(); });
+  });
+  wc.on('did-fail-load', (_e, code, desc, url, isMain) => { if (isMain && code !== -3) setTimeout(() => { if (win && !win.isDestroyed()) load(); }, 1500); });
   load(process.argv.includes('--mock') ? { mock: '1' } : process.argv.includes('--live') ? { live: '1' } : undefined);
 }
 
@@ -87,7 +101,7 @@ function uniquePath(dir, name) {
   return p;
 }
 function toast(text, kind) {
-  if (!win) return;
+  if (!win || win.isDestroyed()) return;
   win.webContents.executeJavaScript(`window.RSIS && RSIS.toast && RSIS.toast(${JSON.stringify(text)}, ${JSON.stringify(kind || '')})`).catch(() => {});
 }
 function hookDownloads(ses) {
@@ -117,7 +131,12 @@ const isPortable = !!process.env.PORTABLE_EXECUTABLE_DIR;
 const upd = { state: 'idle', version: null, pct: 0, manual: false };
 const UPD_TEST = process.env.RSIS_UPDATE_TEST_ANSWER;   // test hook: '0' or '1' auto-answers the update dialogs
 
+let asking = null;
 function ask(opts) {
+  if (asking) return asking.then(() => ask(opts));
+  const p = askNow(opts); asking = p.finally(() => { asking = null; }); return p;
+}
+function askNow(opts) {
   if (UPD_TEST !== undefined) { console.log('[update-dialog] ' + opts.message); return Promise.resolve({ response: Number(UPD_TEST) }); }
   return dialog.showMessageBox(win, { type: 'info', title: APP_NAME, noLink: true, ...opts });
 }
@@ -154,8 +173,9 @@ function setupUpdater() {
     if (upd.manual) ask({ message: 'You have the latest version (' + app.getVersion() + ').', buttons: ['OK'] });
   });
   autoUpdater.on('download-progress', (p) => {
-    upd.pct = Math.round(p.percent || 0);
-    if (win) { win.setProgressBar((p.percent || 0) / 100); win.setTitle(APP_NAME + ' — downloading update ' + upd.pct + ' %'); }
+    const pct = Math.round(p.percent || 0), step = Math.floor(pct / 10) !== Math.floor(upd.pct / 10); upd.pct = pct;
+    if (step) buildMenu();
+    if (win && !win.isDestroyed()) { win.setProgressBar((p.percent || 0) / 100); win.setTitle(APP_NAME + ' — downloading update ' + upd.pct + ' %'); }
   });
   autoUpdater.on('update-downloaded', (info) => {
     if (win) { win.setProgressBar(-1); win.setTitle(APP_NAME); }
@@ -176,7 +196,8 @@ function checkUpdates(manual) {
     if (manual) ask({ message: 'Updates work only in the installed app.', buttons: ['OK'] });
     return;
   }
-  if (upd.state === 'downloading') return;
+  if (upd.state === 'downloading' || upd.state === 'checking') return;
+  if (upd.state === 'available' && !manual) return;   // already offered; the menu keeps the Download item
   if (upd.state === 'ready') { promptInstall(); return; }
   upd.manual = manual; setUpd('checking');
   autoUpdater.checkForUpdates().catch(() => { /* reported by the error event */ });

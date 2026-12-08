@@ -22,17 +22,21 @@
       this.url = url; this.wanted = true; this.open();
     }
     disconnect() {
-      this.wanted = false; clearTimeout(this.retryT); clearInterval(this.pingT);
+      this.wanted = false; clearTimeout(this.retryT); clearTimeout(this.connT); clearInterval(this.pingT);
       if (this.ws) { try { this.ws.close(); } catch (e) { /* ignore */ } }
       this.ws = null; this.setState('offline');
     }
     open() {
-      clearTimeout(this.retryT);
+      clearTimeout(this.retryT); clearTimeout(this.connT);
       this.setState('connecting');
       let ws;
       try { ws = new WebSocket(this.url); } catch (e) { this.scheduleRetry(); return; }
-      this.ws = ws;
+      this.ws = ws; this.lastRx = performance.now(); this.pingFails = 0;
+      // a host that never answers (wrong IP, mDNS not resolving) can leave the socket CONNECTING for a long time
+      this.connT = setTimeout(() => { if (this.ws === ws && ws.readyState === 0) this.drop(ws); }, this.cfg.connectTimeoutMs || 6000);
       ws.onopen = () => {
+        if (this.ws !== ws) { try { ws.close(); } catch (e) { /* stale socket */ } return; }
+        clearTimeout(this.connT);
         this.backoff = this.cfg.reconnectMinMs;
         this.setState('live');
         for (const [topic, type] of this.ads) this.sendAdvertise(topic, type);
@@ -40,15 +44,24 @@
         clearInterval(this.pingT);
         this.pingT = setInterval(() => this.ping(), this.cfg.pingPeriodMs); this.ping();
       };
-      ws.onmessage = (ev) => this.onMessage(ev.data);
-      ws.onclose = () => {
-        clearInterval(this.pingT);
-        for (const [, c] of this.calls) { clearTimeout(c.timer); c.reject(new Error('connection closed')); }
-        this.calls.clear();
-        if (this.ws === ws) { this.ws = null; this.rtt = null; this.setState(this.wanted ? 'connecting' : 'offline'); }
-        if (this.wanted) this.scheduleRetry();
-      };
+      ws.onmessage = (ev) => { if (this.ws !== ws) return; this.lastRx = performance.now(); this.onMessage(ev.data); };
+      ws.onclose = () => { if (this.ws === ws) this.lost(); };   // a socket we already dropped or replaced is ignored
       ws.onerror = () => { /* onclose follows */ };
+    }
+    // the current socket is gone: fail pending calls, show CONNECTING, retry with back-off
+    lost() {
+      clearInterval(this.pingT); clearTimeout(this.connT);
+      for (const [, c] of this.calls) { clearTimeout(c.timer); c.reject(new Error('connection closed')); }
+      this.calls.clear();
+      this.ws = null; this.rtt = null; this.pingFails = 0;
+      this.setState(this.wanted ? 'connecting' : 'offline');
+      if (this.wanted) this.scheduleRetry();
+    }
+    // give up on a socket without waiting for the TCP close (a silent Wi-Fi drop can take minutes to time out)
+    drop(ws) {
+      if (this.ws !== ws) return;
+      this.lost();
+      try { ws.close(); } catch (e) { /* ignore */ }
     }
     scheduleRetry() {
       clearTimeout(this.retryT);
@@ -119,7 +132,12 @@
       const t0 = performance.now(), s = this.cfg.srv.getTime;
       this.callService(s.name, s.type, {}, 3000)
         .then(() => { this.rtt = performance.now() - t0; this.emit('status', { state: this.state, rtt: this.rtt }); })
-        .catch(() => { this.rtt = null; this.emit('status', { state: this.state, rtt: null }); });
+        .then(() => { this.pingFails = 0; }, () => {
+          this.rtt = null; this.emit('status', { state: this.state, rtt: null });
+          // 3 missed probes and nothing else received for 6 s: the link is dead, reconnect
+          this.pingFails = (this.pingFails || 0) + 1;
+          if (this.ws && this.pingFails >= 3 && performance.now() - this.lastRx > 6000) this.drop(this.ws);
+        });
     }
   }
 

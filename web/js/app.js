@@ -304,7 +304,7 @@
   const PIPE = ['NAVIGATE', 'SETTLE', 'POINT_HEAD', 'CAPTURE', 'ANALYZE', 'TAG'];
   function onMission(m) {
     const prev = store.mission; store.mission = m;
-    if (!prev || prev.state !== m.state) store.missionLog.push({ t: new Date().toISOString(), state: m.state, wp: m.waypoint, msg: m.message });
+    if (!prev || prev.state !== m.state) { store.missionLog.push({ t: new Date().toISOString(), state: m.state, wp: m.waypoint, msg: m.message }); if (store.missionLog.length > 2000) store.missionLog.shift(); }
     $('missionId').textContent = m.mission_id || '—';
     const ms = document.querySelector('.mstate'); ms.dataset.s = m.state;
     $('mState').textContent = m.state.replace('_', ' '); $('mMsg').textContent = m.message || '';
@@ -585,6 +585,19 @@
   function openConnect() { $('urlInp').value = C.url; $('mediaInp').value = C.mediaBase; setLinkUi(link ? link.state : 'offline', link ? link.rtt : null); $('connectDlg').showModal(); }
   $('linkPill').addEventListener('click', openConnect); $('setBtn').addEventListener('click', openConnect);
   $('helpBtn').addEventListener('click', () => $('helpDlg').showModal());
+  // dialogs: every [data-close] button closes its own dialog directly (no form submission, so an out-of-range
+  // field elsewhere in the form can never block it), and Enter in a field presses that field's own button
+  // instead of submitting the form (which would close the dialog).
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-close]'); if (!b) return;
+    const d = b.closest('dialog'); if (d && d.open) { e.preventDefault(); d.close(); }
+  });
+  const enterFor = { pinInp: 'pinSave', mapName: 'mapSave', planName: 'planSave' };   // never a button that moves the robot
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !e.target.id || !(e.target.id in enterFor)) return;
+    e.preventDefault(); const b = $(enterFor[e.target.id]); if (b && !b.disabled) b.click();
+  });
+  ['ctlForm'].forEach((id) => $(id).addEventListener('submit', (e) => { if (!e.submitter || !e.submitter.hasAttribute('data-close')) e.preventDefault(); }));
   $('connectForm').addEventListener('submit', (e) => {
     const v = e.submitter && e.submitter.value; if (!v) return;
     C.url = $('urlInp').value.trim() || C.url; C.mediaBase = $('mediaInp').value.trim().replace(/\/$/, '') || C.mediaBase;
@@ -671,16 +684,20 @@
   });
 
   // ---- missions: inspection lines drawn on the plan view -> waypoints (same maths as tools/make_wall_mission.py)
+  $('pTmin').min = $('pTmax').min = C.head.tiltMinDeg; $('pTmin').max = $('pTmax').max = C.head.tiltMaxDeg;
   ['pStandoff', 'pOverlap', 'pTmin', 'pTmax'].forEach((id, i) => { $(id).value = [C.plan.standoff, C.plan.overlap, C.plan.tiltMin, C.plan.tiltMax][i]; $(id).addEventListener('input', renderSegs); });
+  // read a number field, clamped to its own min/max; empty or invalid -> default
+  const numIn = (id, dflt) => { const el = $(id), v = parseFloat(el.value); if (!Number.isFinite(v)) return dflt; return U.clamp(v, el.min !== '' ? +el.min : -Infinity, el.max !== '' ? +el.max : Infinity); };
   $('pHome').addEventListener('change', renderSegs);
   function planOpts() {
     const r = store.robotPose || { x: 0, y: 0, th: 0 };
-    return { name: $('planName').value.trim() || 'plan', standoff: +$('pStandoff').value, overlap: +$('pOverlap').value, tiltMin: +$('pTmin').value, tiltMax: +$('pTmax').value,
+    return { name: $('planName').value.trim() || 'plan', standoff: numIn('pStandoff', C.plan.standoff), overlap: numIn('pOverlap', C.plan.overlap),
+      tiltMin: Math.min(numIn('pTmin', C.plan.tiltMin), numIn('pTmax', C.plan.tiltMax)), tiltMax: Math.max(numIn('pTmin', C.plan.tiltMin), numIn('pTmax', C.plan.tiltMax)),
       returnHome: $('pHome').checked, home: { x: r.x, y: r.y, yaw_deg: U.deg(r.th) } };
   }
   function buildPlan() { return U.wallPlan(ctl.segs, planOpts()); }
   function renderSegs() {
-    const so = +$('pStandoff').value || C.plan.standoff;
+    const so = numIn('pStandoff', C.plan.standoff);
     ctl.segs.forEach((s) => { s.standoff = so; });
     fill($('segList'), ctl.segs.map((s, k) => {
       const L = Math.hypot(s.x1 - s.x0, s.y1 - s.y0);

@@ -58,7 +58,7 @@ node --test "tests/*.test.js"
 |---|---|
 | `main.js` | Electron main process: window, menu, downloads to one folder, updater, security settings |
 | `web/` | the operator app (HTML, CSS, JS, Archivo font under OFL) |
-| `tests/` | node tests: NaN-safe JSON, teleop, battery SOC, mission planner, zip writer |
+| `tests/` | node tests: NaN-safe JSON, teleop, battery SOC, mission planner, zip writer, dialog close buttons and field limits |
 | `res/`, `assets/` | icons |
 | `.github/workflows/` | `test.yml` on every push, `release.yml` on version tags |
 
@@ -67,7 +67,8 @@ node --test "tests/*.test.js"
 | Item | Status |
 |---|---|
 | App in mock mode, and against the robot's ops server with a simulated rosbridge | tested (Linux build) |
-| Update cycle 1.3.0 → 1.3.1: check, download, sha512 check, replace, restart | tested (Linux AppImage, local feed) |
+| Update cycle (1.3.0 → 1.3.1 and 1.3.1 → 1.3.2): check, download, sha512 check, replace, restart | tested (Linux AppImage, local feed) |
+| Every button, dialog and key; link drop and recovery; 3-min soak | tested (Linux build), see CHANGELOG.md |
 | Windows installer from GitHub Actions and update on Windows | **VERIFY** on the first release |
 | Real robot over Wi-Fi | **VERIFY** on the robot |
 

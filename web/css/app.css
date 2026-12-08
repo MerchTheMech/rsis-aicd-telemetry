@@ -448,3 +448,5 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   .slider small { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.dlg-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.dlg-head h3 { margin: 0; flex: 1; }
