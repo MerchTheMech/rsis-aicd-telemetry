@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.2 (8 Dec 2026): one release per version
+
+**Fixed**
+- The release workflow created two GitHub Releases per tag (the nsis and portable targets published in parallel,
+  one release got only the blockmap). `/releases/latest` could then point at a release without `latest.yml`,
+  and the in-app update check failed. The workflow now builds with `--publish never`, checks that the installer,
+  blockmap, portable exe and `latest.yml` exist and carry the tag's version, and publishes them in one
+  `gh release create` step with these notes. No change to the app itself.
+
 ## 1.3.1 (8 Dec 2026): bug-fix and stability pass
 
 **Fixed**

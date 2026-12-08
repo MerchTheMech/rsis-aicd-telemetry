@@ -1,11 +1,18 @@
-# Builds the Windows installer and publishes a GitHub Release when a version tag (vX.Y.Z) is pushed.
-# The installed app reads latest.yml from that release and offers the update (Help > Check for updates).
+# Builds the Windows installer and publishes ONE GitHub Release when a version tag (vX.Y.Z) is pushed.
+# The installed app reads latest.yml from the latest release and offers the update (Help > Check for updates).
+#
+# electron-builder is run with --publish never and the release is created afterwards in a single step:
+# with --publish always the nsis and portable targets published in parallel and created two releases per tag
+# (one with only the blockmap), which can make /releases/latest point at a release without latest.yml.
 name: Release (Windows)
 on:
   push:
     tags: ['v*.*.*']
 permissions:
   contents: write
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -30,7 +37,33 @@ jobs:
           v=$(node -p "require('./package.json').version")
           [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "::error::tag $GITHUB_REF_NAME but package.json says $v"; exit 1; }
       - run: npm ci
-      - name: Build and publish (installer, portable, latest.yml)
-        run: npx electron-builder --win --x64 --publish always
+      - name: Build (installer, portable, latest.yml) without publishing
+        run: npx electron-builder --win --x64 --publish never
+      - name: Check the build output
+        shell: bash
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          for f in "dist/RSIS_AICD_Telemetry_Setup_$v.exe" "dist/RSIS_AICD_Telemetry_Setup_$v.exe.blockmap" \
+                   "dist/RSIS_AICD_Telemetry_Portable_$v.exe" "dist/latest.yml"; do
+            [ -s "$f" ] || { echo "::error::missing $f"; exit 1; }
+          done
+          grep -q "^version: $v$" dist/latest.yml || { echo "::error::latest.yml is not version $v"; cat dist/latest.yml; exit 1; }
+      - name: Release notes from CHANGELOG.md
+        shell: bash
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          awk -v v="$v" 'index($0, "## " v " ") == 1 {on=1; next} /^## / && on {exit} on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "RSIS-AICD Telemetry $v" > notes.md
+      - name: Publish one release with all files
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          files=("dist/RSIS_AICD_Telemetry_Setup_$v.exe" "dist/RSIS_AICD_Telemetry_Setup_$v.exe.blockmap" \
+                 "dist/RSIS_AICD_Telemetry_Portable_$v.exe" "dist/latest.yml")
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber          # re-run of the same tag
+          else
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "RSIS-AICD Telemetry $v" --notes-file notes.md --latest
+          fi
