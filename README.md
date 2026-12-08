@@ -4,7 +4,7 @@ Desktop operator app (Windows) for the **RSIS-AICD** wall and floor crack-inspec
 It is the same app the robot serves at `http://rsis.local:8080`, packaged with Electron so it installs and
 updates like a normal Windows program.
 
-**Download:** [latest release](https://github.com/Faide17/rsis-aicd-telemetry/releases/latest) →
+**Download:** [latest release](https://github.com/MerchTheMech/rsis-aicd-telemetry/releases/latest) →
 `RSIS_AICD_Telemetry_Setup_<version>.exe` (installs per user, no administrator rights) or the portable `.exe`.
 The installer is not code-signed, so SmartScreen asks once: **More info ▸ Run anyway**.
 

@@ -51,7 +51,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "Faide17",
+        "owner": "MerchTheMech",
         "repo": "rsis-aicd-telemetry",
         "releaseType": "release"
       }
@@ -83,9 +83,9 @@
   "dependencies": {
     "electron-updater": "^6.8.11"
   },
-  "homepage": "https://github.com/Faide17/rsis-aicd-telemetry",
+  "homepage": "https://github.com/MerchTheMech/rsis-aicd-telemetry",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Faide17/rsis-aicd-telemetry.git"
+    "url": "https://github.com/MerchTheMech/rsis-aicd-telemetry.git"
   }
 }

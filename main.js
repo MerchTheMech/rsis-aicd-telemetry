@@ -112,7 +112,7 @@ function hookDownloads(ses) {
 let autoUpdater = null;
 try { ({ autoUpdater } = require('electron-updater')); } catch (_) { autoUpdater = null; }
 const PKG = require('./package.json');
-const RELEASES_URL = (PKG.homepage || 'https://github.com/Faide17/rsis-aicd-telemetry') + '/releases/latest';
+const RELEASES_URL = (PKG.homepage || 'https://github.com/MerchTheMech/rsis-aicd-telemetry') + '/releases/latest';
 const isPortable = !!process.env.PORTABLE_EXECUTABLE_DIR;
 const upd = { state: 'idle', version: null, pct: 0, manual: false };
 const UPD_TEST = process.env.RSIS_UPDATE_TEST_ANSWER;   // test hook: '0' or '1' auto-answers the update dialogs
