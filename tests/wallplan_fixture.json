@@ -1,0 +1,342 @@
+[
+ {
+  "args": [
+   [
+    0.5,
+    0.0
+   ],
+   [
+    4.5,
+    0.0
+   ],
+   "left",
+   0.45,
+   0.25,
+   15,
+   55
+  ],
+  "out": {
+   "mission_id": "wall",
+   "frame": "map",
+   "return_home": true,
+   "home": {
+    "x": 0.0,
+    "y": 0.0,
+    "yaw_deg": 0.0
+   },
+   "settle_s": 1.0,
+   "head_timeout_s": 4.0,
+   "leds_bits": 3,
+   "patrol_head": [
+    0.0,
+    90.0
+   ],
+   "defaults": {
+    "poses": [
+     [
+      90.0,
+      15
+     ],
+     [
+      90.0,
+      55
+     ]
+    ]
+   },
+   "waypoints": [
+    {
+     "name": "W1",
+     "x": 0.5,
+     "y": 0.0,
+     "yaw_deg": 0.0
+    },
+    {
+     "name": "W2",
+     "x": 0.964,
+     "y": 0.0,
+     "yaw_deg": 0.0
+    },
+    {
+     "name": "W3",
+     "x": 1.428,
+     "y": 0.0,
+     "yaw_deg": 0.0
+    },
+    {
+     "name": "W4",
+     "x": 1.892,
+     "y": 0.0,
+     "yaw_deg": 0.0
+    },
+    {
+     "name": "W5",
+     "x": 2.356,
+     "y": 0.0,
+     "yaw_deg": 0.0
+    },
+    {
+     "name": "W6",
+     "x": 2.82,
+     "y": 0.0,
+     "yaw_deg": 0.0
+    },
+    {
+     "name": "W7",
+     "x": 3.283,
+     "y": 0.0,
+     "yaw_deg": 0.0
+    },
+    {
+     "name": "W8",
+     "x": 3.747,
+     "y": 0.0,
+     "yaw_deg": 0.0
+    },
+    {
+     "name": "W9",
+     "x": 4.211,
+     "y": 0.0,
+     "yaw_deg": 0.0
+    },
+    {
+     "name": "W10",
+     "x": 4.5,
+     "y": 0.0,
+     "yaw_deg": 0.0
+    }
+   ],
+   "_info": {
+    "image_width_on_wall_m": 0.619,
+    "waypoint_spacing_m": 0.464
+   }
+  }
+ },
+ {
+  "args": [
+   [
+    0,
+    0
+   ],
+   [
+    3.2,
+    2.1
+   ],
+   "right",
+   0.6,
+   0.3,
+   15,
+   90
+  ],
+  "out": {
+   "mission_id": "wall",
+   "frame": "map",
+   "return_home": true,
+   "home": {
+    "x": 0.0,
+    "y": 0.0,
+    "yaw_deg": 0.0
+   },
+   "settle_s": 1.0,
+   "head_timeout_s": 4.0,
+   "leds_bits": 3,
+   "patrol_head": [
+    0.0,
+    90.0
+   ],
+   "defaults": {
+    "poses": [
+     [
+      -90.0,
+      15
+     ],
+     [
+      -90.0,
+      52.8
+     ],
+     [
+      -90.0,
+      90
+     ]
+    ]
+   },
+   "waypoints": [
+    {
+     "name": "W1",
+     "x": 0.0,
+     "y": 0.0,
+     "yaw_deg": 33.3
+    },
+    {
+     "name": "W2",
+     "x": 0.483,
+     "y": 0.317,
+     "yaw_deg": 33.3
+    },
+    {
+     "name": "W3",
+     "x": 0.965,
+     "y": 0.633,
+     "yaw_deg": 33.3
+    },
+    {
+     "name": "W4",
+     "x": 1.448,
+     "y": 0.95,
+     "yaw_deg": 33.3
+    },
+    {
+     "name": "W5",
+     "x": 1.931,
+     "y": 1.267,
+     "yaw_deg": 33.3
+    },
+    {
+     "name": "W6",
+     "x": 2.413,
+     "y": 1.584,
+     "yaw_deg": 33.3
+    },
+    {
+     "name": "W7",
+     "x": 2.896,
+     "y": 1.9,
+     "yaw_deg": 33.3
+    },
+    {
+     "name": "W8",
+     "x": 3.2,
+     "y": 2.1,
+     "yaw_deg": 33.3
+    }
+   ],
+   "_info": {
+    "image_width_on_wall_m": 0.825,
+    "waypoint_spacing_m": 0.577
+   }
+  }
+ },
+ {
+  "args": [
+   [
+    1,
+    1
+   ],
+   [
+    1,
+    6
+   ],
+   "left",
+   0.45,
+   0.25,
+   15,
+   55
+  ],
+  "out": {
+   "mission_id": "wall",
+   "frame": "map",
+   "return_home": true,
+   "home": {
+    "x": 0.0,
+    "y": 0.0,
+    "yaw_deg": 0.0
+   },
+   "settle_s": 1.0,
+   "head_timeout_s": 4.0,
+   "leds_bits": 3,
+   "patrol_head": [
+    0.0,
+    90.0
+   ],
+   "defaults": {
+    "poses": [
+     [
+      90.0,
+      15
+     ],
+     [
+      90.0,
+      55
+     ]
+    ]
+   },
+   "waypoints": [
+    {
+     "name": "W1",
+     "x": 1.0,
+     "y": 1.0,
+     "yaw_deg": 90.0
+    },
+    {
+     "name": "W2",
+     "x": 1.0,
+     "y": 1.464,
+     "yaw_deg": 90.0
+    },
+    {
+     "name": "W3",
+     "x": 1.0,
+     "y": 1.928,
+     "yaw_deg": 90.0
+    },
+    {
+     "name": "W4",
+     "x": 1.0,
+     "y": 2.392,
+     "yaw_deg": 90.0
+    },
+    {
+     "name": "W5",
+     "x": 1.0,
+     "y": 2.856,
+     "yaw_deg": 90.0
+    },
+    {
+     "name": "W6",
+     "x": 1.0,
+     "y": 3.32,
+     "yaw_deg": 90.0
+    },
+    {
+     "name": "W7",
+     "x": 1.0,
+     "y": 3.783,
+     "yaw_deg": 90.0
+    },
+    {
+     "name": "W8",
+     "x": 1.0,
+     "y": 4.247,
+     "yaw_deg": 90.0
+    },
+    {
+     "name": "W9",
+     "x": 1.0,
+     "y": 4.711,
+     "yaw_deg": 90.0
+    },
+    {
+     "name": "W10",
+     "x": 1.0,
+     "y": 5.175,
+     "yaw_deg": 90.0
+    },
+    {
+     "name": "W11",
+     "x": 1.0,
+     "y": 5.639,
+     "yaw_deg": 90.0
+    },
+    {
+     "name": "W12",
+     "x": 1.0,
+     "y": 6.0,
+     "yaw_deg": 90.0
+    }
+   ],
+   "_info": {
+    "image_width_on_wall_m": 0.619,
+    "waypoint_spacing_m": 0.464
+   }
+  }
+ }
+]

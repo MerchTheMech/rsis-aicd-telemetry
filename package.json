@@ -1,0 +1,91 @@
+{
+  "name": "rsis-aicd-telemetry",
+  "productName": "RSIS-AICD Telemetry",
+  "version": "1.3.0",
+  "description": "RSIS-AICD operator app (desktop)",
+  "main": "main.js",
+  "author": "RSIS-AICD Group 4",
+  "license": "UNLICENSED",
+  "private": true,
+  "build": {
+    "appId": "edu.emu.rsis-aicd.telemetry",
+    "productName": "RSIS-AICD Telemetry",
+    "files": [
+      "main.js",
+      "web/**/*",
+      "assets/icon.png"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "res"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "res/icon.ico",
+      "signExecutable": false
+    },
+    "portable": {
+      "artifactName": "RSIS_AICD_Telemetry_Portable_${version}.exe"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "res/icon.png",
+      "category": "Utility",
+      "artifactName": "RSIS_AICD_Telemetry_${version}.AppImage"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Faide17",
+        "repo": "rsis-aicd-telemetry",
+        "releaseType": "release"
+      }
+    ],
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "RSIS-AICD Telemetry",
+      "installerIcon": "res/icon.ico",
+      "uninstallerIcon": "res/icon.ico",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "RSIS_AICD_Telemetry_Setup_${version}.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "scripts": {
+    "start": "electron .",
+    "mock": "electron . --mock",
+    "dist:win": "electron-builder --win --x64 --publish never",
+    "release": "electron-builder --win --x64 --publish always",
+    "dist:linux": "electron-builder --linux AppImage --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "homepage": "https://github.com/Faide17/rsis-aicd-telemetry",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Faide17/rsis-aicd-telemetry.git"
+  }
+}

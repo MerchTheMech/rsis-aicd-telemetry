@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B0B0C">
+<title>RSIS-AICD Telemetry</title>
+<link rel="icon" href="img/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ================================================================== top bar -->
+  <header class="bar">
+    <div class="brand">
+      <img src="img/mark.svg" alt="" class="mark">
+      <div class="brand-text"><b>RSIS<span class="crit">—</span>AICD</b><small>Telemetry</small></div>
+    </div>
+
+    <button class="link-pill" id="linkPill" title="Connection">
+      <span class="dot"></span><span id="linkState">OFFLINE</span>
+      <span class="sep"></span><span class="mono" id="linkRtt">— ms</span>
+      <span class="sep hide-sm"></span><span class="mono hide-sm" id="linkRate">0 msg/s</span>
+    </button>
+
+    <div class="chip-state" id="espState" title="ESP32 base controller state"><small>BASE</small><b>—</b></div>
+
+    <div class="seg" id="modeSeg" role="group" aria-label="Supervisor mode">
+      <button data-mode="MANUAL">Manual</button><button data-mode="AUTO">Auto</button><button data-mode="PAUSED">Paused</button>
+    </div>
+
+    <div class="bar-spacer"></div>
+    <div class="clock mono hide-sm" id="clock">--:--:--</div>
+    <button class="btn ghost robot-btn" id="robotBtn" title="Maps, missions, results, system (R)">Robot ▾</button>
+    <button class="icon-btn" id="helpBtn" title="Shortcuts (?)">?</button>
+    <button class="icon-btn" id="themeBtn" title="Light / dark"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9A7 7 0 0 1 12 3z"/></svg></button>
+    <button class="icon-btn" id="setBtn" title="Connection settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+    <button class="stop" id="stopBtn" title="Software stop: zero command, mode PAUSED, mission paused. NOT an emergency stop (Space)">
+      <span>STOP</span><small>software</small>
+    </button>
+  </header>
+
+  <!-- ================================================================== device strip -->
+  <nav class="devices" id="devices" aria-label="Hardware status"></nav>
+
+  <!-- ================================================================== left column -->
+  <section class="col col-left">
+
+    <article class="card" id="cardPower" data-src="baseStatus">
+      <header><h2>Power</h2><span class="tag" id="batChem"></span></header>
+      <div class="packs">
+        <div class="pack" id="packM">
+          <div class="pack-head"><span>Motor · P01</span><b class="pack-v"><span class="v">—</span><small>V</small></b></div>
+          <div class="soc"><i class="soc-fill"></i><i class="tick cut"></i><i class="tick end"></i></div>
+          <div class="pack-foot mono"><span class="pct">— %</span><span class="amp">— A</span></div>
+          <canvas class="spark" height="34"></canvas>
+        </div>
+        <div class="pack" id="packE">
+          <div class="pack-head"><span>Electronics · P02</span><b class="pack-v"><span class="v">—</span><small>V</small></b></div>
+          <div class="soc"><i class="soc-fill"></i><i class="tick cut"></i><i class="tick end"></i></div>
+          <div class="pack-foot mono"><span class="pct">— %</span><span class="amp">— A</span></div>
+          <canvas class="spark" height="34"></canvas>
+        </div>
+      </div>
+      <p class="note" id="powerNote">2 × 2S LiPo 5 Ah · cut-off 6.6 V · end missions at 20 % · ≈ 98 min (calc.)</p>
+    </article>
+
+    <article class="card" id="cardSafety" data-src="baseStatus">
+      <header><h2>Safety</h2><span class="tag" id="safetyTag">—</span></header>
+      <div class="estop" id="estopTile">
+        <div class="estop-ring"><i></i></div>
+        <div><small>Hardware E-stop</small><b id="estopText">—</b></div>
+      </div>
+      <div class="kv-grid">
+        <div><small>Motor relay K1</small><b id="kContactor">—</b></div>
+        <div><small>Pi ↔ ESP32</small><b id="kHost">—</b></div>
+        <div><small>Person</small><b id="kPerson">—</b></div>
+        <div><small>LiDAR front</small><b id="kLidar">—</b></div>
+      </div>
+      <div class="caps">
+        <div class="cap"><small>Fwd cap</small><div class="bar-h"><i id="capF"></i></div><b class="mono" id="capFv">—</b></div>
+        <div class="cap"><small>Rev cap</small><div class="bar-h"><i id="capR"></i></div><b class="mono" id="capRv">—</b></div>
+      </div>
+      <div class="chips" id="faultChips"></div>
+      <div class="arm-row">
+        <button class="btn" id="armBtn">Arm</button>
+        <button class="btn ghost" id="rearmBtn" title="Acknowledge latched faults and re-arm (mode MANUAL)">Re-arm</button>
+        <button class="btn ghost" id="disarmBtn" title="Open motor relay K1 (motors coast)">Disarm</button>
+      </div>
+    </article>
+
+    <article class="card" id="cardMotion" data-src="odom">
+      <header><h2>Motion</h2><span class="tag mono" id="poseTag">x — y —</span></header>
+      <div class="motion">
+        <div class="gauge-box">
+          <svg class="gauge" viewBox="0 0 120 70" id="speedGauge">
+            <path class="g-track" d="M10 62 A50 50 0 0 1 110 62"/>
+            <path class="g-cap" id="gCap" d="M110 62 A50 50 0 0 0 10 62"/>
+            <path class="g-val" id="gVal" d="M10 62 A50 50 0 0 1 110 62"/>
+          </svg>
+          <div class="motion-read"><b class="big mono" id="vNow">—</b><small>m/s</small></div>
+        </div>
+        <div class="motion-side">
+          <div><small>Command</small><b class="mono" id="vCmd">—</b></div>
+          <div><small>Yaw rate</small><b class="mono" id="wNow">—</b></div>
+          <div><small>Odometry</small><b class="mono" id="odoDist">0.0 m</b></div>
+          <div><small>Pitch / roll</small><b class="mono" id="tiltNow">—</b></div>
+        </div>
+      </div>
+      <div class="ranges">
+        <div class="rng"><small>ToF front</small><div class="bar-h"><i id="rTofF"></i><em class="lim" id="rTofFlim"></em></div><b class="mono" id="rTofFv">—</b></div>
+        <div class="rng"><small>ToF rear</small><div class="bar-h"><i id="rTofR"></i><em class="lim" id="rTofRlim"></em></div><b class="mono" id="rTofRv">—</b></div>
+        <div class="rng"><small>Ultrasonic</small><div class="bar-h"><i id="rUs"></i><em class="lim" id="rUslim"></em></div><b class="mono" id="rUsv">—</b></div>
+      </div>
+    </article>
+  </section>
+
+  <!-- ================================================================== centre -->
+  <section class="col col-mid">
+    <article class="card cam-card" id="cardCam" data-src="rgb">
+      <div class="cam" id="cam">
+        <img id="camImg" alt="">
+        <div class="cam-empty" id="camEmpty"><b>No video</b><small>/oak/rgb/compressed</small></div>
+        <div class="hud">
+          <div class="hud-tl"><span class="rec"></span><b>OAK-D Lite</b><span class="mono" id="camFps">0.0 fps</span></div>
+          <div class="hud-tr mono"><span id="hudPan">PAN —</span><span id="hudTilt">TILT —</span><span id="hudAt"></span></div>
+          <svg class="reticle" viewBox="0 0 100 100"><path d="M50 38v8M50 54v8M38 50h8M54 50h8"/><circle cx="50" cy="50" r="18"/></svg>
+          <div class="hud-bl mono"><span id="hudMission">IDLE</span></div>
+          <div class="toast-crack" id="crackFlash"></div>
+        </div>
+        <figure class="pip" id="pip" title="MLX90640 thermal (click to swap)">
+          <img id="thermImg" alt="">
+          <figcaption class="mono"><span>THERMAL</span><b id="thermMax">— °C</b></figcaption>
+        </figure>
+        <div class="cam-tools">
+          <button class="btn sm ghost" id="captureBtn" title="13 MP still + depth (C)">Capture still</button>
+          <button class="btn sm ghost" id="snapBtn" title="Save the current frame to this device">Snapshot</button>
+          <button class="btn sm ghost" id="camModeBtn" data-mode="patrol" title="Camera exposure set: patrol (short exposure while driving) / inspect (stills). Click to switch.">Cam · patrol</button>
+        </div>
+      </div>
+    </article>
+
+    <div class="mid-row">
+      <article class="card map-card" id="cardMap" data-src="scan">
+        <header><h2>Plan view</h2>
+          <div class="map-tools">
+            <button class="btn xs ghost" id="mapFollow" aria-pressed="true">Follow</button>
+            <button class="btn xs ghost" id="mapFit">Fit</button>
+            <button class="btn xs ghost" id="mapClear">Clear trail</button>
+          </div>
+        </header>
+        <div class="map-wrap"><canvas id="mapCv"></canvas><div class="map-legend mono" id="mapLegend"></div>
+          <div class="map-toolbar" id="mapTools">
+            <button data-tool="pan" class="on" title="Pan / zoom">✥</button>
+            <button data-tool="pose" title="Set robot position: press where the robot is, drag toward where it faces">⌖</button>
+            <button data-tool="goal" title="Go to: press the target, drag for heading (needs AUTO + armed)">➤</button>
+            <button data-tool="wall" title="Plan inspection: drag along the line the robot should drive, beside the wall">▭</button>
+            <button id="navCancel" title="Cancel the navigation goal">✕</button>
+          </div>
+          <div class="map-hint" id="mapHint"></div>
+        </div>
+      </article>
+
+      <article class="card pad-card" id="cardDrive">
+        <header><h2>Drive</h2><span class="tag mono" id="driveOut">0.00 m/s · 0.00 rad/s</span></header>
+        <div class="gp" id="gpState" hidden>🎮 <span></span></div>
+        <div class="pad" id="drivePad" aria-label="Drive pad: press and hold">
+          <div class="pad-ring"></div><div class="pad-cross"></div><div class="knob" id="driveKnob"></div>
+          <span class="pad-hint">Hold &amp; drag · WASD</span>
+        </div>
+        <label class="slider"><small>Speed scale</small><input type="range" id="driveScale" min="0.2" max="1" step="0.05" value="0.6"><b class="mono" id="driveScaleV">60 %</b></label>
+      </article>
+
+      <article class="card pad-card" id="cardHead" data-src="joints">
+        <header><h2>Head</h2><span class="tag mono" id="headOut">—</span></header>
+        <div class="pad pad-head" id="headPad" aria-label="Head pad">
+          <div class="pad-ring"></div><div class="pad-cross"></div><div class="knob" id="headKnob"></div>
+          <div class="head-dial"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="26"/><path id="panNeedle" d="M30 30 L30 6"/></svg></div>
+          <span class="pad-hint">Pan rate ↔ · tilt ↕ · arrows</span>
+        </div>
+        <div class="head-btns">
+          <button class="btn xs ghost" id="headCentre" title="Pan 0°, tilt +15° (look ahead)">Ahead</button>
+          <button class="btn xs ghost" id="headWallL" title="Pan +90°, tilt +30°">Left wall</button>
+          <button class="btn xs ghost" id="headWall" title="Pan −90°, tilt +30°">Right wall</button>
+          <button class="btn xs ghost" id="headPark">Park</button>
+          <button class="btn xs ghost" id="ledBtn" aria-pressed="false">LEDs</button>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ================================================================== right column -->
+  <section class="col col-right">
+    <article class="card" id="cardMission" data-src="mission">
+      <header><h2>Mission</h2><span class="tag mono" id="missionId">—</span></header>
+      <div class="mstate"><b id="mState">IDLE</b><span id="mMsg">Ready</span></div>
+      <ol class="pipeline" id="pipeline">
+        <li data-s="NAVIGATE">Nav</li><li data-s="SETTLE">Settle</li><li data-s="POINT_HEAD">Point</li>
+        <li data-s="CAPTURE">Capture</li><li data-s="ANALYZE">Analyze</li><li data-s="TAG">Tag</li>
+      </ol>
+      <div class="prog"><small>Waypoint</small><div class="bar-h"><i id="wpBar"></i></div><b class="mono" id="wpTxt">0 / 0</b></div>
+      <div class="prog"><small>Head pose</small><div class="bar-h"><i id="poseBar"></i></div><b class="mono" id="poseTxt">0 / 0</b></div>
+      <div class="mission-btns">
+        <input class="inp mono" id="missionFile" placeholder="mission YAML (empty = default)">
+        <button class="btn" id="mStart">Start</button>
+        <button class="btn ghost" id="mPause">Pause</button>
+        <button class="btn ghost" id="mResume">Resume</button>
+        <button class="btn ghost danger" id="mAbort">Abort</button>
+      </div>
+    </article>
+
+    <article class="card cracks-card" id="cardCracks" data-src="">
+      <header><h2>Cracks</h2>
+        <div class="map-tools"><button class="btn xs ghost" id="exportCsv" title="Crack table of this session">CSV</button><button class="btn xs" id="exportJson" title="One zip: cracks.csv, session.json (battery, mission states, diagnostics) and log.txt">Save session</button></div>
+      </header>
+      <div class="crack-stats">
+        <div><small>Found</small><b class="mono" id="cCount">0</b></div>
+        <div><small>Max width</small><b class="mono" id="cMax">—</b></div>
+        <div><small>Total length</small><b class="mono" id="cLen">—</b></div>
+      </div>
+      <div class="sev-bars" id="sevBars">
+        <div data-sev="hairline"><i></i><small>Hairline ≤0.3</small><b>0</b></div>
+        <div data-sev="fine"><i></i><small>Fine ≤1.0</small><b>0</b></div>
+        <div data-sev="medium"><i></i><small>Medium ≤3.0</small><b>0</b></div>
+        <div data-sev="wide"><i></i><small>Wide &gt;3.0</small><b>0</b></div>
+      </div>
+      <ul class="crack-list" id="crackList"><li class="empty">No cracks yet. Measurements appear here as the mission tags them.</li></ul>
+    </article>
+
+    <article class="card log-card" id="cardLog">
+      <header><h2>Log</h2>
+        <div class="seg seg-xs" id="logLevel"><button data-l="10">All</button><button data-l="20" class="on">Info</button><button data-l="30">Warn</button></div>
+      </header>
+      <ol class="log mono" id="log"></ol>
+    </article>
+  </section>
+
+  <!-- mobile sticky stop -->
+  <button class="stop stop-mobile" id="stopBtnM"><span>STOP</span><small>software · not E-stop</small></button>
+</div>
+
+<!-- ================================================================== overlays -->
+<div class="scrim" id="scrim"></div>
+
+<dialog class="sheet" id="connectDlg">
+  <form method="dialog" id="connectForm">
+    <h3>Connect to the robot</h3>
+    <p class="muted">The robot runs <code>rsis_telemetry</code> (rosbridge on port 9090). Join the robot's Wi-Fi, then connect. Mock mode runs a simulated robot in this browser.</p>
+    <label class="field"><small>rosbridge URL</small><input class="inp mono" id="urlInp" spellcheck="false"></label>
+    <label class="field"><small>Media server</small><input class="inp mono" id="mediaInp" spellcheck="false"></label>
+    <div class="dlg-btns">
+      <button class="btn" value="live" id="goLive">Connect</button>
+      <button class="btn ghost" value="mock" id="goMock">Mock robot</button>
+      <button class="btn ghost" value="off" id="goOff">Disconnect</button>
+    </div>
+    <div class="mock-panel" id="mockPanel">
+      <small>Mock fault injection</small>
+      <div class="dlg-btns">
+        <button type="button" class="btn xs ghost" data-inj="estop">Toggle E-stop</button>
+        <button type="button" class="btn xs ghost" data-inj="person">Person walks in</button>
+        <button type="button" class="btn xs ghost" data-inj="battery">Drain motor pack</button>
+        <button type="button" class="btn xs ghost" data-inj="stall">Stall left side</button>
+        <button type="button" class="btn xs ghost" data-inj="hot">Thermal hotspot</button>
+        <button type="button" class="btn xs ghost" data-inj="lidar">LiDAR dropout</button>
+      </div>
+    </div>
+    <p class="fine-print">The app is an operator display, not a safety device. The red mushroom E-stop on the robot is the only emergency stop.</p>
+  </form>
+</dialog>
+
+<dialog class="sheet" id="helpDlg">
+  <form method="dialog">
+    <h3>Keyboard</h3>
+    <table class="keys">
+      <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>Drive while held (MANUAL, armed)</td></tr>
+      <tr><td><kbd>Shift</kbd></td><td>Full speed scale while held</td></tr>
+      <tr><td><kbd>←</kbd><kbd>→</kbd></td><td>Pan the head</td></tr>
+      <tr><td><kbd>↑</kbd><kbd>↓</kbd></td><td>Tilt the head</td></tr>
+      <tr><td><kbd>Space</kbd></td><td>Software STOP</td></tr>
+      <tr><td><kbd>P</kbd> · <kbd>L</kbd> · <kbd>C</kbd></td><td>Park head · LEDs · capture still</td></tr>
+      <tr><td><kbd>M</kbd></td><td>Connection / mock panel</td></tr>
+      <tr><td><kbd>R</kbd></td><td>Robot control: maps, missions, results, system</td></tr>
+      <tr><td>🎮 PS5 / Xbox pad</td><td>Hold L1 and use the left stick to drive, R1 full scale, Options = STOP</td></tr>
+    </table>
+    <div class="dlg-btns"><button class="btn">Close</button></div>
+  </form>
+</dialog>
+
+<dialog class="sheet ctl-sheet" id="ctlDlg">
+  <form method="dialog" id="ctlForm">
+    <header class="ctl-head">
+      <h3>Robot control</h3>
+      <div class="seg" id="ctlTabs"><button type="button" data-t="start" class="on">Start</button><button type="button" data-t="map">Map</button><button type="button" data-t="missions">Missions</button><button type="button" data-t="results">Results</button><button type="button" data-t="system">System</button></div>
+      <button class="icon-btn" value="close" title="Close">✕</button>
+    </header>
+
+    <section class="ctl-tab" data-t="start">
+      <p class="muted small">The whole job in five steps. Each line turns ✓ by itself when it is done.</p>
+      <ol class="guide" id="guide">
+        <li data-g="link"><b>Connect</b><span>Join the robot's Wi-Fi, then open the desktop app or <span class="mono">http://rsis.local:8080</span>. Release the red E-stop.</span><button type="button" class="btn sm ghost" data-go="connect">Connection</button></li>
+        <li data-g="map"><b>Choose the map</b><span>New place: <i>Start a new map</i>, drive around slowly, then <i>Save</i>. Known place: <i>Use this map</i>.</span><button type="button" class="btn sm ghost" data-go="map">Maps</button></li>
+        <li data-g="pose"><b>Show where the robot is</b><span>Press ⌖, then press on the map where the robot stands and drag the way it faces.</span><button type="button" class="btn sm ghost" data-go="pose">Set position</button></li>
+        <li data-g="mission"><b>Plan and start</b><span>Press ▭ and drag beside each wall, then <i>Save &amp; start</i>. Or start a saved plan. Arm first (Safety panel).</span><button type="button" class="btn sm ghost" data-go="missions">Missions</button></li>
+        <li data-g="results"><b>Take the results</b><span>When it is DONE: <i>Download</i> the mission zip (report, CSV, photos). <i>Everything</i> takes all missions, maps and logs.</span><button type="button" class="btn sm ghost" data-go="results">Results</button></li>
+      </ol>
+      <p class="muted small">Stop at any time: the STOP button or Space (software), or the red E-stop on the robot (hardware, always works).</p>
+    </section>
+
+    <section class="ctl-tab" data-t="map" hidden>
+      <div class="ctl-row"><small>SLAM now</small><b id="slamNow">—</b><button type="button" class="btn sm ghost" id="slamRefresh">Refresh</button></div>
+      <div class="ctl-row"><input class="inp mono" id="mapName" placeholder="map name, e.g. site_A_floor1"><button type="button" class="btn sm" id="mapSave">Save current map</button></div>
+      <p class="muted small">Saving writes the pose graph (for localization) and a PNG/PGM image to /data/rsis/maps.</p>
+      <ul class="ctl-list" id="mapList"></ul>
+      <div class="ctl-row"><button type="button" class="btn sm ghost" id="slamMapping">Start a new map (mapping)</button></div>
+      <p class="muted small">Switching map or mode restarts the robot software (about 20 s). The base must be disarmed and still. Then press <b>⌖</b> on the plan view to set where the robot is.</p>
+    </section>
+
+    <section class="ctl-tab" data-t="missions" hidden>
+      <h4>Plan a new inspection</h4>
+      <p class="muted small">On the plan view, pick <b>▭</b> and drag along the line the robot should drive (parallel to the wall). Repeat for more walls.</p>
+      <ol class="ctl-list seg-list" id="segList"></ol>
+      <div class="plan-grid">
+        <label><small>Stand-off m</small><input class="inp mono" id="pStandoff" type="number" step="0.05" min="0.25" max="1.5"></label>
+        <label><small>Overlap</small><input class="inp mono" id="pOverlap" type="number" step="0.05" min="0" max="0.6"></label>
+        <label><small>Tilt min °</small><input class="inp mono" id="pTmin" type="number" step="5" min="-60" max="30"></label>
+        <label><small>Tilt max °</small><input class="inp mono" id="pTmax" type="number" step="5" min="-60" max="30"></label>
+        <label class="chk"><input type="checkbox" id="pHome" checked><small>Return home</small></label>
+      </div>
+      <div class="ctl-row"><input class="inp mono" id="planName" placeholder="plan name, e.g. corridor_A"><b class="mono" id="planInfo"></b></div>
+      <div class="ctl-row"><button type="button" class="btn sm ghost" id="planClear">Clear lines</button><button type="button" class="btn sm ghost" id="planSave">Save plan</button><button type="button" class="btn sm" id="planSaveStart">Save &amp; start</button></div>
+      <h4>Saved plans</h4>
+      <ul class="ctl-list" id="planList"></ul>
+    </section>
+
+    <section class="ctl-tab" data-t="results" hidden>
+      <div class="ctl-row wrap"><a class="btn sm" id="dlAll" download>Download everything (zip)</a><a class="btn sm ghost" id="dlLogs" download>Download logs (zip)</a><button type="button" class="btn sm ghost" id="runsRefresh">Refresh</button></div>
+      <p class="muted small">Everything = all mission folders with photos, reports and CSV, saved plans, maps, and the robot logs. Large: use the laptop, not a phone.</p>
+      <ul class="ctl-list" id="runList"></ul>
+    </section>
+
+    <section class="ctl-tab" data-t="system" hidden>
+      <div class="ctl-row"><small>Robot software</small><b id="svcState">—</b><button type="button" class="btn sm ghost" id="svcRefresh">Refresh</button></div>
+      <div class="ctl-row wrap">
+        <button type="button" class="btn sm ghost" data-cmd="robot_start">Start</button>
+        <button type="button" class="btn sm ghost" data-cmd="robot_restart">Restart</button>
+        <button type="button" class="btn sm ghost danger" data-cmd="robot_stop">Stop</button>
+        <button type="button" class="btn sm ghost danger" data-cmd="reboot">Reboot Pi</button>
+        <button type="button" class="btn sm ghost danger" data-cmd="poweroff">Power off Pi</button>
+      </div>
+      <p class="muted small" id="interlockNote">Restart, stop, reboot and power off are refused while the base is armed or moving.</p>
+      <div class="ctl-row"><input class="inp mono" id="pinInp" type="password" inputmode="numeric" placeholder="operator PIN (on the robot: /data/rsis/ops_token)"><button type="button" class="btn sm" id="pinSave">Unlock</button><b id="pinState" class="mono"></b></div>
+      <div class="ctl-row"><small>Service log</small><button type="button" class="btn sm ghost" id="journalBtn">Show last 200 lines</button><a class="btn sm ghost" id="dlLogs2" download>Download logs (zip)</a></div>
+      <pre class="journal mono" id="journal"></pre>
+    </section>
+  </form>
+</dialog>
+
+<dialog class="sheet dev-sheet" id="devDlg">
+  <form method="dialog">
+    <div id="devDetail"></div>
+    <div class="dlg-btns"><button class="btn">Close</button></div>
+  </form>
+</dialog>
+
+<dialog class="sheet crack-sheet" id="crackDlg">
+  <form method="dialog">
+    <div class="crack-detail" id="crackDetail"></div>
+    <div class="dlg-btns"><button class="btn">Close</button></div>
+  </form>
+</dialog>
+
+<div class="toasts" id="toasts"></div>
+
+<script src="js/config.js"></script>
+<script src="js/util.js"></script>
+<script src="js/rosbridge.js"></script>
+<script src="js/mock.js"></script>
+<script src="js/widgets.js"></script>
+<script src="js/planview.js"></script>
+<script src="js/ops.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
