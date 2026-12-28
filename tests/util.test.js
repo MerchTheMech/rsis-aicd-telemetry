@@ -4,7 +4,6 @@ const assert = require('node:assert');
 const U = require('../web/js/util.js');
 
 const T = { vMax: 0.30, vRevMax: 0.20, wMax: 1.0 };
-const B = { emptyV: 6.0, fullV: 8.2, cutoffV: 6.2, warnV: 6.6, missionEndPct: 20 };
 const SEV = { hairline: 0.3, fine: 1.0, medium: 3.0 };
 
 test('rosbridge NaN / Infinity tokens parse to null, strings untouched', () => {
@@ -22,12 +21,31 @@ test('stick to twist: dead band, caps, reverse cap, turn sign', () => {
   assert.ok(U.stickToTwist(1, 0, 1, T).w < 0, 'stick right = clockwise = negative yaw rate (+Z up)');
 });
 
-test('battery levels follow cut-off and 20 % end-of-mission rule', () => {
-  assert.strictEqual(U.batteryLevel(8.0, B), 'ok');
-  assert.strictEqual(U.batteryLevel(6.4, B), 'warn');     // 18 % < 20 %
-  assert.strictEqual(U.batteryLevel(6.2, B), 'crit');
-  assert.strictEqual(U.batteryLevel(null, B), 'none');
-  assert.strictEqual(Math.round(U.socPct(7.1, B)), 50);
+const OK = () => ({ live: true, everLive: true, lostS: 0, base: { state_name: 'ARMED', motor_power: true, fault_names: [], limit_names: [] }, driver: { firmware: '2.0.0', firmware_ok: true },
+  power: { level: 0, limiting: 'logic', remaining_min: 70, reserve_pct: 20 }, radio: { level: 0, rssi_dbm: -50, remaining_m: 18, message: '' }, safety: { person_hold: false } });
+const keys = (s) => U.alerts(s).map((a) => a.key);
+
+test('nothing is shown while all is well', () => assert.deepStrictEqual(keys(OK()), []));
+test('alerts: most important first, one instruction each', () => {
+  let s = OK(); s.live = false; s.lostS = 4; s.power.level = 2; assert.deepStrictEqual(keys(s), ['lost']); assert.match(U.alerts(s)[0].title, /4 s/);
+  s = OK(); s.live = false; s.everLive = false; assert.deepStrictEqual(keys(s), []);                 // the connect screen says it
+  s = OK(); s.base = null; assert.deepStrictEqual(keys(s), ['nobase']);
+  s = OK(); s.base = { state_name: 'MOTOR_OFF', motor_power: false, fault_names: ['MOTOR_POWER_LOST'], limit_names: [] }; assert.deepStrictEqual(keys(s), ['MOTOR_POWER_LOST', 'mpower']);
+  s = OK(); s.base.limit_names = ['PI_CAP', 'OBSTACLE_SLOW', 'CLIFF_FRONT']; assert.deepStrictEqual(keys(s), ['CLIFF_FRONT']);
+  s = OK(); s.driver.firmware_ok = false; s.power.level = 1; s.radio.level = 1; assert.deepStrictEqual(keys(s), ['fw', 'low', 'weak']); assert.match(U.alerts(s)[2].text, /18 m/);
+  s = OK(); s.radio = { level: 2, rssi_dbm: null, message: 'no device' }; assert.strictEqual(U.alerts(s)[0].title, 'No signal reading');
+  s = OK(); s.poseUnknown = true; s.power = s.radio = s.driver = s.safety = null; assert.deepStrictEqual(keys(s), ['pose']);
+});
+test('every fault and stopping limit of the firmware has a text', () => {
+  for (const f of ['MOTOR_POWER_LOST', 'HOST_TIMEOUT', 'BATT_MOTOR', 'STALL_LEFT', 'STALL_RIGHT', 'BATT_LOGIC', 'TOF_FAIL', 'ULTRASONIC_FAIL', 'DRIVER_HOT', 'CLIFF_FRONT', 'CLIFF_REAR', 'OBSTACLE_STOP', 'LOW_OBJECT', 'DRIVER_WARM']) assert.ok(U.faultHelp(f)[1], f);
+});
+test('minutes, metres and signal as text', () => {
+  assert.strictEqual(U.fmtMin(59.9), '59 min'); assert.strictEqual(U.fmtMin(88), '1 h 28 min'); assert.strictEqual(U.fmtMin(NaN), '—'); assert.strictEqual(U.fmtMin(-3), '0 min');
+  assert.strictEqual(U.fmtM(9.66), '9.7 m'); assert.strictEqual(U.fmtM(14.4), '14 m'); assert.strictEqual(U.neg(-51.6), '−52');
+});
+test('duration of a plan: driving, stops and photos', () => {
+  const p = { home: { x: 0, y: 0 }, return_home: true, defaults: { poses: [[90, 15], [90, 55]] }, waypoints: [{ x: 2, y: 0 }, { x: 4, y: 0, poses: [[90, 15]] }] };
+  assert.strictEqual(U.planMinutes(p, { driveSpeed: 0.2, stopS: 5, photoS: 6 }), (8 / 0.2 + 10 + 18) / 60);
 });
 
 test('severity classes match inspection.yaml upper limits', () => {
@@ -56,10 +74,7 @@ test('wallPlan matches tools/make_wall_mission.py (fixture from the Python tool)
   }
 });
 
-test('LiPo 2S SOC curve and zip writer', async () => {
-  const b = { cells: 2, curve: [[3.27, 0], [3.73, 20], [3.84, 50], [4.20, 100]] };
-  assert.strictEqual(U.socPct(8.4, b), 100); assert.strictEqual(U.socPct(6.0, b), 0);
-  assert.ok(Math.abs(U.socPct(7.46, b) - 20) < 1e-9); assert.ok(Math.abs(U.socPct(7.68, b) - 50) < 1e-9);
+test('zip writer', async () => {
   assert.strictEqual(U.crc32(new TextEncoder().encode('123456789')), 0xCBF43926);   // CRC-32/ISO-HDLC check value
   if (typeof Blob === 'undefined') return;
   const z = U.zip([{ name: 'a.txt', data: 'hello' }, { name: 'dir/b.csv', data: 'x,y\n1,2\n' }]);

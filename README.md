@@ -10,18 +10,23 @@ The installer is not code-signed, so SmartScreen asks once: **More info ▸ Run 
 
 ## Using it
 
-1. Join the robot's Wi-Fi. Release the red E-stop.
-2. Start **RSIS-AICD Telemetry**. It connects to `ws://rsis.local:9090` (rosbridge v2) and `http://rsis.local:8080`
-   (photos, results, control API). Press **M** to change the addresses, e.g. to the robot's IP.
-3. Follow the five-step **Start** guide (**R** opens Robot control).
+1. Switch the robot on and wait about one minute. Connect the computer to the same Wi-Fi as the robot.
+2. Start **RSIS-AICD Telemetry**. It finds the robot at `rsis.local`; another address can be entered on the first screen or in Settings.
+3. Release the red E-stop, press the ARM button on the robot, then **Enable drive**.
+4. Settings: enter the operator PIN once (needed for maps, saved inspections and restarts).
 
-No robot? **Robot ▸ Use the mock robot**: everything is simulated and labelled SIMULATED (mock PIN 1234).
+| Page | For |
+|---|---|
+| Drive | camera, driving, camera head, light, drop sensors, small map |
+| Map | make, save and load maps, set the position, go to a point, signal along the path |
+| Mission | draw an inspection beside a wall, start, pause, end |
+| Results | cracks with photos, reports, downloads |
+| System | batteries with time left, signal with distance left, motors, devices, messages |
+| Settings | address, PIN, robot software, appearance, keys |
 
-Every download (mission zip, *Everything*, logs, *Save session*, CSV, snapshots) is saved without a dialog into
-**Documents\RSIS-AICD Telemetry** (**File ▸ Open saved files folder**, Ctrl+O).
+Downloads are saved without a question into **Documents\RSIS-AICD Telemetry** (**File > Open saved files folder**, Ctrl+O).
 
-> **Safety:** the app is an operator display, not a safety device. The red E-stop on the robot is the only
-> emergency stop (ISO 13850:2015). The app's STOP button is a software stop.
+> **Safety:** the STOP button in the app is a software stop. The red E-stop on the robot is the only emergency stop.
 
 ## Updates (one click)
 
@@ -46,8 +51,7 @@ the repository's own `GITHUB_TOKEN`. Installed apps see it within 6 h, or at onc
 
 ```sh
 npm install
-npm start          # real robot
-npm run mock       # mock robot
+npm start
 node --test "tests/*.test.js"
 ```
 
@@ -58,19 +62,15 @@ node --test "tests/*.test.js"
 |---|---|
 | `main.js` | Electron main process: window, menu, downloads to one folder, updater, security settings |
 | `web/` | the operator app (HTML, CSS, JS, Archivo font under OFL) |
-| `tests/` | node tests: NaN-safe JSON, teleop, battery SOC, mission planner, zip writer, dialog close buttons and field limits |
+| `tests/` | node tests: messages with NaN, driving, warnings, mission planner and duration, zip writer, page structure |
 | `res/`, `assets/` | icons |
 | `.github/workflows/` | `test.yml` on every push, `release.yml` on version tags |
 
 ## Status
 
-| Item | Status |
-|---|---|
-| App in mock mode, and against the robot's ops server with a simulated rosbridge | tested (Linux build) |
-| Update cycle (1.3.0 → 1.3.1 and 1.3.1 → 1.3.2): check, download, sha512 check, replace, restart | tested (Linux AppImage, local feed) |
-| Every button, dialog and key; link drop and recovery; 3-min soak | tested (Linux build), see CHANGELOG.md |
-| Windows installer from GitHub Actions and update on Windows | **VERIFY** on the first release |
-| Real robot over Wi-Fi | **VERIFY** on the robot |
+Tested against the complete robot software 2.0 on a Linux bench: the real ESP32 firmware, bridge, SLAM, navigation, missions and
+crack analysis, with simulated sensors (`tests/bench` in the robot software). Not tested on the real robot yet.
+Time and distance left are estimates; the robot software's README says how they are made.
 
 Security: context isolation and sandbox on, no Node.js in the page, the window cannot navigate away from the
 bundled app, only `http(s)` links open, all permission requests are refused, updates are checked against the

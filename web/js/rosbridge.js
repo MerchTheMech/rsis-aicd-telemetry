@@ -12,7 +12,7 @@
       this.ads = new Map();       // topic -> type
       this.calls = new Map();     // id -> {resolve, reject, timer}
       this.listeners = {}; this.seq = 0; this.backoff = cfg.reconnectMinMs; this.rtt = null;
-      this.rx = 0; this.rxBytes = 0; this.mode = 'live';
+      this.rx = 0; this.rxBytes = 0;
     }
     on(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
     emit(ev, a) { (this.listeners[ev] || []).forEach((f) => f(a)); }

@@ -1,5 +1,5 @@
 /* RSIS-AICD Telemetry - plan view (map frame, +X right, +Y up on screen).
- * Draws: occupancy grid, 1 m grid, trail, LiDAR points, safety radii, footprint, head direction, crack pins. Drag = pan, wheel/pinch = zoom.
+ * Draws: map, driven path (optionally coloured by signal), LiDAR points, robot, camera direction, cracks, planned lines. Drag = move, wheel or pinch = zoom.
  */
 (function () {
   const U = RSIS.U;
@@ -10,7 +10,7 @@
       this.robot = null; this.shown = null; this.scan = null; this.cracks = []; this.trail = []; this.mapImg = null; this.map = null; this.pan = 0;
       this.pointers = new Map();
       // tools: pan | pose | goal | wall. A press-drag in pose/goal/wall makes an arrow or a line in map metres.
-      this.tool = 'pan'; this.drag = null; this.segs = []; this.path = null; this.goal = null; this.wps = [];
+      this.tool = 'pan'; this.drag = null; this.segs = []; this.path = null; this.goal = null; this.wps = []; this.signal = null; this.bySignal = false; this.compact = false;
       const toMap = (e) => { const r = cv.getBoundingClientRect(); return [this.cx + (e.clientX - r.left - r.width / 2) / this.scale, this.cy - (e.clientY - r.top - r.height / 2) / this.scale]; };
       cv.addEventListener('pointerdown', (e) => {
         cv.setPointerCapture(e.pointerId);
@@ -41,7 +41,7 @@
       };
       cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
       cv.addEventListener('wheel', (e) => { e.preventDefault(); this.scale = U.clamp(this.scale * Math.exp(-e.deltaY * 0.0015), 8, 400); }, { passive: false });
-      const loop = () => { this.draw(); requestAnimationFrame(loop); };
+      let last = 0; const loop = (t) => { if (cv.offsetParent && (t - last > 45 || this.drag || this.pointers.size)) { last = t; this.draw(); } requestAnimationFrame(loop); };   // 20 frames a second are enough and spare the battery
       requestAnimationFrame(loop);
     }
     setTool(t) { this.tool = t; this.drag = null; this.cv.style.cursor = t === 'pan' ? 'grab' : 'crosshair'; }
@@ -49,7 +49,7 @@
     setRobot(x, y, th) {
       this.robot = { x, y, th };
       const last = this.trail[this.trail.length - 1];
-      if (!last || Math.hypot(last[0] - x, last[1] - y) > 0.04) { this.trail.push([x, y]); if (this.trail.length > 5000) this.trail.shift(); }
+      if (!last || Math.hypot(last[0] - x, last[1] - y) > 0.04) { this.trail.push([x, y, this.signal]); if (this.trail.length > 5000) this.trail.shift(); }
     }
     setMap(m) {
       const w = m.info.width, h = m.info.height; if (!w || !h) return;
@@ -63,7 +63,7 @@
       }
       g.putImageData(img, 0, 0); this.mapImg = c;
       this.map = { w, h, res: m.info.resolution, ox: m.info.origin.position.x, oy: m.info.origin.position.y, raw: m };
-      if (!this.fitted) { this.fit(); this.fitted = true; }
+      if (!this.fitted && this.cv.offsetParent) { const f = this.follow; this.fit(); this.fitted = true; this.setFollow(f); }
     }
     refreshTheme() { if (this.map) this.setMap(this.map.raw); }
     fit() {
@@ -84,10 +84,10 @@
       // smooth robot pose (critically damped toward the latest message)
       if (this.robot) {
         if (!this.shown) this.shown = Object.assign({}, this.robot);
-        const k = 0.25, s = this.shown, r = this.robot;
+        const k = 0.4, s = this.shown, r = this.robot;
         s.x += (r.x - s.x) * k; s.y += (r.y - s.y) * k;
         s.th += Math.atan2(Math.sin(r.th - s.th), Math.cos(r.th - s.th)) * k;
-        if (this.follow) { this.cx += (s.x - this.cx) * 0.12; this.cy += (s.y - this.cy) * 0.12; }
+        if (this.follow) { this.cx += (s.x - this.cx) * 0.3; this.cy += (s.y - this.cy) * 0.3; }
       }
       const S = this.scale, X = (x) => w / 2 + (x - this.cx) * S, Y = (y) => h / 2 - (y - this.cy) * S;
       // occupancy grid
@@ -95,23 +95,20 @@
         g.imageSmoothingEnabled = false;
         const m = this.map; g.drawImage(this.mapImg, X(m.ox), Y(m.oy + m.h * m.res), m.w * m.res * S, m.h * m.res * S);
       }
-      // 1 m grid
-      g.strokeStyle = col('--line'); g.lineWidth = 1; g.globalAlpha = .55; g.beginPath();
-      const x0 = Math.floor(this.cx - w / 2 / S), x1 = Math.ceil(this.cx + w / 2 / S), y0 = Math.floor(this.cy - h / 2 / S), y1 = Math.ceil(this.cy + h / 2 / S);
-      if (x1 - x0 < 200) { for (let x = x0; x <= x1; x++) { g.moveTo(X(x), 0); g.lineTo(X(x), h); } for (let y = y0; y <= y1; y++) { g.moveTo(0, Y(y)); g.lineTo(w, Y(y)); } }
-      g.stroke(); g.globalAlpha = 1;
-      // trail
+      // driven path; with bySignal each piece has the level of the signal margin measured there (0 good, 1 weak, 2 almost lost)
       if (this.trail.length > 1) {
-        g.strokeStyle = col('--muted'); g.lineWidth = 1.5; g.setLineDash([4, 4]); g.beginPath();
-        this.trail.forEach(([x, y], i) => (i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)))); g.stroke(); g.setLineDash([]);
+        const C3 = [col('--ok'), col('--warn'), col('--crit')]; g.lineWidth = this.bySignal ? 4 : 1.5; g.lineCap = 'round';
+        let i = 1;
+        while (i < this.trail.length) {
+          const lv = this.bySignal ? this.trail[i][2] : null; g.strokeStyle = lv === null || lv === undefined ? col('--muted') : C3[lv];
+          g.beginPath(); g.moveTo(X(this.trail[i - 1][0]), Y(this.trail[i - 1][1]));
+          while (i < this.trail.length && (!this.bySignal || (this.trail[i][2] ?? null) === (lv ?? null))) { g.lineTo(X(this.trail[i][0]), Y(this.trail[i][1])); i++; }
+          g.stroke();
+        }
+        g.lineCap = 'butt';
       }
       const s = this.shown;
       if (s) {
-        // safety radii
-        const sf = this.cfg.safety;
-        g.strokeStyle = col('--crit'); g.globalAlpha = .35; g.setLineDash([2, 5]);
-        [sf.stopRadius, sf.slowRadius].forEach((r) => { g.beginPath(); g.arc(X(s.x), Y(s.y), r * S, 0, Math.PI * 2); g.stroke(); });
-        g.setLineDash([]); g.globalAlpha = 1;
         // LiDAR points (scan in the laser frame -> robot -> map)
         if (this.scan) {
           const L = this.cfg.laser, sc = this.scan, c = Math.cos(s.th), sn = Math.sin(s.th);
@@ -124,15 +121,15 @@
         }
         // head direction cone
         const ha = s.th + this.pan;
-        g.fillStyle = col('--crit'); g.globalAlpha = .16; g.beginPath(); g.moveTo(X(s.x), Y(s.y));
+        g.fillStyle = col('--ink'); g.globalAlpha = .13; g.beginPath(); g.moveTo(X(s.x), Y(s.y));
         const fov = U.rad(69 / 2), rr = 1.2;   // OAK-D Lite RGB HFOV ~69 deg
         g.arc(X(s.x), Y(s.y), rr * S, -(ha + fov), -(ha - fov)); g.closePath(); g.fill(); g.globalAlpha = 1;
         // footprint
         const fp = this.cfg.footprint;
         g.save(); g.translate(X(s.x), Y(s.y)); g.rotate(-s.th);
-        g.fillStyle = col('--ink'); g.globalAlpha = .9; g.fillRect(-fp.length / 2 * S, -fp.width / 2 * S, fp.length * S, fp.width * S);
+        g.fillStyle = col('--ink'); g.globalAlpha = .9; const K = Math.max(S, 36); g.fillRect(-fp.length / 2 * K, -fp.width / 2 * K, fp.length * K, fp.width * K);
         g.globalAlpha = 1; g.fillStyle = col('--bg'); g.beginPath();
-        const L2 = fp.length / 2 * S, W2 = fp.width / 2 * S;
+        const L2 = fp.length / 2 * K, W2 = fp.width / 2 * K;
         g.moveTo(L2 * .85, 0); g.lineTo(L2 * .1, -W2 * .55); g.lineTo(L2 * .1, W2 * .55); g.closePath(); g.fill();
         g.restore();
       }

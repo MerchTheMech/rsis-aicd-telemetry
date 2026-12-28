@@ -1,4 +1,4 @@
-/* RSIS-AICD Telemetry - widgets: joystick pad, sparkline, toasts. */
+/* RSIS-AICD Telemetry - widgets: joystick pad, line chart, toasts. */
 (function () {
   const U = RSIS.U;
 
@@ -7,7 +7,7 @@
   class Pad {
     constructor(el, knob, opts) {
       this.el = el; this.knob = knob; this.o = opts; this.active = false; this.x = 0; this.y = 0;
-      el.addEventListener('pointerdown', (e) => { if (this.o.enabled && !this.o.enabled()) { this.o.onBlocked && this.o.onBlocked(); return; }
+      el.addEventListener('pointerdown', (e) => { if (this.o.enabled && !this.o.enabled()) return;
         el.setPointerCapture(e.pointerId); this.pid = e.pointerId; this.active = true; el.classList.add('active'); this.move(e); });
       el.addEventListener('pointermove', (e) => { if (this.active && e.pointerId === this.pid) this.move(e); });
       const end = () => this.release();
@@ -34,32 +34,25 @@
     }
   }
 
-  /** Sparkline of the last N seconds, with optional horizontal limit lines. */
-  function spark(cv, pts, opt) {
-    const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
-    if (!w) return;
-    if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
-    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-    const css = getComputedStyle(document.documentElement);
-    const t1 = performance.now() / 1000, first = pts.length ? pts[0][0] : t1, lo = opt.min, hi = opt.max;
-    const t0 = Math.max(t1 - opt.span, Math.min(first, t1 - 20)), span = t1 - t0;   // grow the window until it reaches opt.span
-    const X = (t) => (t - t0) / span * w, Y = (v) => h - 2 - (v - lo) / (hi - lo) * (h - 4);
-    (opt.lines || []).forEach(([v, col]) => { g.strokeStyle = css.getPropertyValue(col); g.globalAlpha = .7; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(0, Y(v)); g.lineTo(w, Y(v)); g.stroke(); });
-    g.setLineDash([]); g.globalAlpha = 1;
-    const p = pts.filter((q) => q[0] >= t0 && U.num(q[1]) !== null);
-    if (p.length < 2) return;
-    const ink = css.getPropertyValue('--ink');
-    const grad = g.createLinearGradient(0, 0, 0, h); grad.addColorStop(0, ink.trim() ? 'rgba(128,128,128,.25)' : '#888'); grad.addColorStop(1, 'rgba(128,128,128,0)');
-    g.beginPath(); p.forEach(([t, v], i) => (i ? g.lineTo(X(t), Y(v)) : g.moveTo(X(t), Y(v))));
-    g.strokeStyle = ink; g.lineWidth = 1.5; g.stroke();
-    g.lineTo(X(p[p.length - 1][0]), h); g.lineTo(X(p[0][0]), h); g.closePath(); g.fillStyle = grad; g.fill();
+  /** One line over the last `span` seconds with its scale and one limit. pts: [[t in s, value]]. o: {span, min, max, limit, unit} */
+  function chart(cv, pts, o) {
+    const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const g = cv.getContext('2d'), css = getComputedStyle(document.documentElement), col = (n) => css.getPropertyValue(n).trim();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const L = 34, t1 = performance.now() / 1000, X = (t) => L + (1 - (t1 - t) / o.span) * (w - L), Y = (v) => 6 + (o.max - U.clamp(v, o.min, o.max)) / (o.max - o.min) * (h - 12);
+    g.font = '11px Archivo, sans-serif'; g.fillStyle = col('--muted'); g.textBaseline = 'middle'; g.fillText(String(o.max), 0, 7); g.fillText(String(o.limit), 0, Y(o.limit));
+    g.lineWidth = 1; g.strokeStyle = col('--crit'); g.beginPath(); g.moveTo(L, Y(o.limit)); g.lineTo(w, Y(o.limit)); g.stroke();
+    g.strokeStyle = col('--ink'); g.lineWidth = 1.75; g.lineJoin = 'round'; g.beginPath(); let pen = false;
+    pts.forEach(([t, v]) => { if (t1 - t > o.span) return; if (U.num(v) === null) { pen = false; return; } if (pen) g.lineTo(X(t), Y(v)); else g.moveTo(X(t), Y(v)); pen = true; }); g.stroke();
   }
 
   function toast(text, kind) {
-    const box = document.getElementById('toasts'), el = document.createElement('div');
+    const box = document.getElementById('toasts'), dup = [...box.children].find((c) => c.textContent === text), el = document.createElement('div');
+    if (dup) dup.remove(); while (box.children.length > 2) box.firstChild.remove();
     el.className = 'toast' + (kind === 'err' ? ' err' : ''); el.textContent = text; box.appendChild(el);
-    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 320); }, kind === 'err' ? 4200 : 2600);
+    setTimeout(() => el.remove(), kind === 'err' ? 6000 : 3000);
   }
 
-  RSIS.Pad = Pad; RSIS.spark = spark; RSIS.toast = toast;
+  RSIS.Pad = Pad; RSIS.chart = chart; RSIS.toast = toast;
 })();

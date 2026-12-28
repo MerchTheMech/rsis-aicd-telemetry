@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.0.0 (28 Dec 2026): new app for the final robot
+
+Needs robot software 2.0 (ESP32 firmware 2.0.0). There is no simulated robot in the app any more: every value comes from the robot.
+
+**New**
+- Six pages in place of one crowded screen: Drive, Map, Mission, Results, System, Settings. Same app on a laptop, tablet or phone.
+- **Battery:** charge and driving time left of both batteries, down to the 20 % reserve. The battery that ends first is always
+  in the top bar. The app says whether the time comes from measured or from design power.
+- **Signal:** strength, change, and the estimated distance the robot can still drive before the connection is lost, with its
+  cautious and optimistic value. The driven path can be coloured by signal.
+- **One line says what to do now**, for example: motor power is off, release the E-stop and press ARM; drop in front, drive backwards.
+- Motor currents, driver temperature, ESP32 firmware version, brightness of the LED panels.
+- Missions show their duration against the battery before they start. A mission does not start with an empty battery or an unknown position.
+- "Go to" reports when the robot has arrived or found no way.
+- First screen until the robot answers; one address field in place of two.
+
+**Changed for the final hardware**
+- Motor power is switched only by the E-stop and the ARM button on the robot; the app enables or disables the drive.
+- 2S battery for the motors, 3S battery for the computers, FS5115M head on the ESP32, no IMU.
+
+**Fixed**
+- Positions sent to the robot no longer depend on the clock of the laptop.
+- A value that stops coming is greyed out or shown as a dash everywhere, not only on some cards.
+- The robot no longer jumps on the map while it stands still.
+
 ## 1.3.2 (8 Dec 2026): one release per version
 
 **Fixed**

@@ -4,12 +4,12 @@
  * from disk. It talks to the robot exactly like the browser version:
  *   - rosbridge v2 WebSocket   ws://rsis.local:9090   (live telemetry, commands, services)
  *   - rsis_telemetry server    http://rsis.local:8080 (/media photos, /api ops, /api/download zips; CORS *)
- * Both addresses can be changed in the app (Connect dialog, key M). Mock mode needs no robot.
+ * The robot address can be changed in the app (Settings).
  *
  * What the desktop shell adds:
  *   - every download (run zips, logs, session export, CSV, snapshots) is saved without a dialog into one
  *     folder, by default Documents\RSIS-AICD Telemetry, and the app shows where it went;
- *   - a menu: open that folder, change it, switch mock / real robot, full screen, zoom;
+ *   - a menu: open that folder, change it, full screen, zoom;
  *   - photos and files opened from the Results tab open in their own window;
  *   - one instance only; window size and position are remembered;
  *   - updates from GitHub Releases: Help ▸ Check for updates, then Download, then Restart and install.
@@ -43,7 +43,7 @@ function saveSettings() {
 let win = null;
 const INDEX = path.join(__dirname, 'web', 'index.html');
 
-function load(query) { return win.loadFile(INDEX, query ? { query } : undefined); }
+function load() { return win.loadFile(INDEX); }
 
 function createWindow() {
   let b = settings.bounds || {};
@@ -52,7 +52,7 @@ function createWindow() {
   if (b.x !== undefined && !onScreen(b)) b = { width: b.width, height: b.height };
   win = new BrowserWindow({
     width: b.width || 1440, height: b.height || 900, x: b.x, y: b.y,
-    minWidth: 1024, minHeight: 640, show: false, backgroundColor: '#0B0B0C', title: APP_NAME,
+    minWidth: 1024, minHeight: 640, show: false, backgroundColor: '#111214', title: APP_NAME,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, backgroundThrottling: false },
   });
@@ -71,7 +71,7 @@ function createWindow() {
   wc.setWindowOpenHandler(({ url }) => {
     if (!/^https?:\/\//i.test(url)) return { action: 'deny' };
     return { action: 'allow', overrideBrowserWindowOptions: {
-      width: 1100, height: 800, autoHideMenuBar: true, backgroundColor: '#0B0B0C', title: APP_NAME,
+      width: 1100, height: 800, autoHideMenuBar: true, backgroundColor: '#111214', title: APP_NAME,
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } } };
   });
   win.on('unresponsive', () => {
@@ -87,7 +87,7 @@ function createWindow() {
       .then(() => { if (win && !win.isDestroyed()) load(); });
   });
   wc.on('did-fail-load', (_e, code, desc, url, isMain) => { if (isMain && code !== -3) setTimeout(() => { if (win && !win.isDestroyed()) load(); }, 1500); });
-  load(process.argv.includes('--mock') ? { mock: '1' } : process.argv.includes('--live') ? { live: '1' } : undefined);
+  load();
 }
 
 function openExternalSafe(url) { if (/^https?:\/\//i.test(url)) shell.openExternal(url); }
@@ -235,23 +235,16 @@ function buildMenu() {
       { label: 'Saving to: ' + settings.saveDir, enabled: false },
       { type: 'separator' },
       { role: 'quit', label: 'Exit' } ] },
-    { label: 'Robot', submenu: [
-      { label: 'Connect to the real robot', click: () => load({ live: '1' }) },
-      { label: 'Use the mock robot (simulated, no hardware)', click: () => load({ mock: '1' }) },
-      { type: 'separator' },
-      { label: 'Open robot web page in browser', click: () => win && win.webContents.executeJavaScript('JSON.parse(localStorage.getItem("rsis.tlm")||"{}").mediaBase').then((m) => openExternalSafe(m || 'http://rsis.local:8080')).catch(() => openExternalSafe('http://rsis.local:8080')) } ] },
     { label: 'View', submenu: [
       { role: 'reload' }, { role: 'forceReload' }, { type: 'separator' },
       { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' },
       { role: 'togglefullscreen' }, { role: 'toggleDevTools' } ] },
     { label: 'Help', submenu: [
-      { label: 'Keys: W A S D drive (hold), Space stop, arrows head, C capture, M connect, R robot menu, ? help', enabled: false },
-      { type: 'separator' },
       updateMenuItem(),
       { label: 'Release notes and downloads', click: () => openExternalSafe(RELEASES_URL) },
       { type: 'separator' },
       { label: 'About', click: () => dialog.showMessageBox(win, { type: 'info', title: APP_NAME, message: APP_NAME + ' ' + app.getVersion(),
-        detail: 'Operator app for the RSIS-AICD wall and floor inspection robot (Group 4).\nRobot link: rosbridge v2 (port 9090) and the rsis_telemetry web server (port 8080).\nElectron ' + process.versions.electron + ', Chromium ' + process.versions.chrome + '.' }) } ] },
+        detail: 'Operator app of the RSIS-AICD inspection robot (MENG410, Group 4).\nRobot link: rosbridge v2 (port 9090) and the rsis_telemetry web server (port 8080).\nElectron ' + process.versions.electron + ', Chromium ' + process.versions.chrome + '.' }) } ] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(t));
 }

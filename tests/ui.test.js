@@ -1,6 +1,4 @@
-// Static checks on web/index.html and the config. Regression tests for the v1.3.0 "X does not close" bug:
-// the close buttons submitted a <form method="dialog">, and one out-of-range number field (tilt max 55 > max 30)
-// made the browser refuse the submission, so the dialog stayed open.
+// Static checks on web/index.html, the config and the robot's allow-list.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -15,7 +13,7 @@ const C = ctx.RSIS.CONFIG;
 const dialogs = [...html.matchAll(/<dialog[^>]*id="([^"]+)"[\s\S]*?<\/dialog>/g)].map((m) => ({ id: m[1], body: m[0] }));
 
 test('every dialog has a close button that does not submit a form', () => {
-  assert.ok(dialogs.length >= 5);
+  assert.ok(dialogs.length >= 2);
   for (const d of dialogs) {
     const closers = [...d.body.matchAll(/<button[^>]*data-close[^>]*>/g)].map((m) => m[0]);
     assert.ok(closers.length >= 1, `${d.id} has no [data-close] button`);
@@ -25,7 +23,7 @@ test('every dialog has a close button that does not submit a form', () => {
 
 test('every dialog form is novalidate (field validation can never block closing)', () => {
   const forms = [...html.matchAll(/<form method="dialog"[^>]*>/g)].map((m) => m[0]);
-  assert.ok(forms.length >= 5);
+  assert.ok(forms.length >= 2);
   for (const f of forms) assert.match(f, /novalidate/, f);
 });
 
@@ -50,4 +48,21 @@ test('ids used by app.js exist in index.html', () => {
   const ids = new Set([...js.matchAll(/\$\('([A-Za-z0-9_]+)'\)/g)].map((m) => m[1]));
   const missing = [...ids].filter((id) => !html.includes(`id="${id}"`));
   assert.deepStrictEqual(missing, []);
+});
+
+test('no simulated robot in the app', () => {
+  for (const f of fs.readdirSync(path.join(__dirname, '../web/js'))) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../web/js', f), 'utf8') + html, /\bmock\b|simulat/i, f);
+});
+
+test('version is the same everywhere', () => {
+  assert.strictEqual(ctx.RSIS.VERSION, require('../package.json').version);
+});
+
+test('every page has a button and every button a page', () => {
+  const tabs = [...html.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]), pages = [...html.matchAll(/data-page="(\w+)"/g)].map((m) => m[1]);
+  assert.deepStrictEqual(tabs, pages);
+});
+
+test('data-src names a subscription with a time limit', () => {
+  for (const m of html.matchAll(/data-src="(\w+)"/g)) assert.ok(C.sub[m[1]] && C.sub[m[1]].staleS > 0, m[1]);
 });
