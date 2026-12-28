@@ -13,3 +13,21 @@ jobs:
           node-version: 22
       - run: node --test "tests/*.test.js"
       - run: node --check main.js
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save playwright-core ws
+      - run: npx electron-builder --win dir --x64 --publish never
+      - name: Open the packaged app and use it
+        run: node tests/desktop/smoke.js "dist/win-unpacked/RSIS-AICD Telemetry.exe"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screenshot
+          path: smoke.png
