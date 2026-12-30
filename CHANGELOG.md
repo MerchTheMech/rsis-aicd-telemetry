@@ -1,5 +1,9 @@
 # Changelog
 
+## Not released yet
+
+- With robot software 2.1 the robot only saves its photos during a mission. The app then shows the number of saved photos in place of "0 cracks".
+
 ## 2.0.0 (28 Dec 2026): new app for the final robot
 
 Needs robot software 2.0 (ESP32 firmware 2.0.0). There is no simulated robot in the app any more: every value comes from the robot.

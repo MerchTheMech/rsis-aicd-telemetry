@@ -307,11 +307,11 @@
     $('mName').textContent = m.mission_id || 'Mission'; $('mState').textContent = MS[m.state] || m.state;
     $('mPause').hidden = !run; $('mResume').hidden = m.state !== 'PAUSED'; $('mAbort').hidden = !act; $('mRun').hidden = !m.waypoints_total;
     const why = (m.message || '').replace(/^[\d.]+\s*/, '').replace(/^[A-Z_]+(\s+wp=\d+)?(\s+pose=\d+)?\s*:?\s*/, '');      // the log line without its time stamp and state
-    $('mMsg').textContent = act || m.state === 'ABORTED' ? why : m.state === 'DONE' && !m.photos_pending ? 'The report is on the Results page.' : '';
+    $('mMsg').textContent = act || m.state === 'ABORTED' ? why : m.state === 'DONE' && !m.photos_pending ? (m.analysis_on_robot === false ? 'The photos are saved. Search them for cracks on the ground computer.' : 'The report is on the Results page.') : '';
     if (m.photos_pending && !act) $('mMsg').textContent = `${m.photos_pending} ${m.photos_pending === 1 ? 'photo is' : 'photos are'} still being analysed. The report follows.`;
     const done = m.state === 'DONE' || m.state === 'RETURN' ? m.waypoints_total : m.waypoint;
     $('mBar').style.width = (m.waypoints_total ? (done + (run && m.poses_total ? m.pose_index / m.poses_total : 0)) / m.waypoints_total * 100 : 0) + '%';
-    $('mWp').textContent = `Point ${Math.min(done + (run ? 1 : 0), m.waypoints_total)} of ${m.waypoints_total}`; $('mPose').textContent = run ? `Photo ${Math.min(m.pose_index + 1, m.poses_total)} of ${m.poses_total}` : ''; $('mCracks').textContent = `${m.cracks_found} cracks`;
+    $('mWp').textContent = `Point ${Math.min(done + (run ? 1 : 0), m.waypoints_total)} of ${m.waypoints_total}`; $('mPose').textContent = run ? `Photo ${Math.min(m.pose_index + 1, m.poses_total)} of ${m.poses_total}` : ''; $('mCracks').textContent = m.analysis_on_robot === false ? `${m.photos_taken} photos saved` : `${m.cracks_found} cracks`;
   }
   $('mPause').addEventListener('click', (e) => busy(e.currentTarget, call('missionPause', {}, 'Mission paused')));
   $('mResume').addEventListener('click', (e) => busy(e.currentTarget, call('setMode', { mode: 'AUTO' }).then((r) => r && r.success !== false && call('missionResume', {}, 'Mission goes on'))));
@@ -382,7 +382,7 @@
   });
   function refreshRuns() {
     $('dlAll').href = ops.downloadUrl('all'); $('dlLogs').href = ops.downloadUrl('logs');
-    return ops.get('runs').then((rs) => fill($('runList'), rs.map((r) => li(`<div><b>${U.escape(r.name)}</b><small>${fmtT(r.modified)}${U.num(r.cracks_found) === null ? '' : `, ${r.cracks_found} cracks`}</small></div>${r.report ? `<a class="btn sm" target="_blank" rel="noopener" href="${U.escape(ops.mediaUrl(r.report))}">Report</a>` : ''}<a class="btn sm" download href="${U.escape(ops.downloadUrl('run', r.name))}">Download</a>`)), 'No missions yet.')).catch(fail);
+    return ops.get('runs').then((rs) => fill($('runList'), rs.map((r) => li(`<div><b>${U.escape(r.name)}</b><small>${fmtT(r.modified)}${U.num(r.cracks_found) === null ? (r.photos ? `, ${r.photos} photos, not analysed yet` : '') : `, ${r.cracks_found} cracks`}</small></div>${r.report ? `<a class="btn sm" target="_blank" rel="noopener" href="${U.escape(ops.mediaUrl(r.report))}">Report</a>` : ''}<a class="btn sm" download href="${U.escape(ops.downloadUrl('run', r.name))}">Download</a>`)), 'No missions yet.')).catch(fail);
   }
   $('runsRefresh').addEventListener('click', (e) => busy(e.currentTarget, refreshRuns()));
   const LN = { 10: 'DEBUG', 20: 'INFO', 30: 'WARN', 40: 'ERROR', 50: 'FATAL' };
